@@ -1,0 +1,1427 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aprende Algoritmos Jugando - Unidad Educativa El Ángel</title>
+    <!-- Tailwind CSS para diseño responsivo y moderno -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fuente Inter para legibilidad óptima -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <!-- Tone.js para efectos de sonido interactivos sin archivos externos -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', 'Segoe UI', sans-serif;
+            background-color: #1E293B;
+            color: #F8FAFC;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+
+        /* Personalización de barras de desplazamiento */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0F172A;
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+
+        /* Animaciones suaves */
+        @keyframes popIn {
+            0% { transform: scale(0.95); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popIn 0.25s ease-out forwards;
+        }
+
+        .card-hover {
+            transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        }
+        .card-hover:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 12px 24px -8px rgba(0, 0, 0, 0.6);
+        }
+
+        .step-active {
+            background-color: #2563EB !important;
+            border-left: 4px solid #FACC15;
+            transform: scale(1.01);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#1E293B] text-slate-100">
+
+    <!-- ===================================================================== -->
+    <!-- CONTENEDOR PRINCIPAL DE LA APLICACIÓN                                 -->
+    <!-- ===================================================================== -->
+    <div id="app" class="flex-1 flex flex-col max-w-7xl w-full mx-auto p-3 sm:p-5">
+        <!-- El contenido se renderiza dinámicamente (Menú Principal o Nivel Activo) -->
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL / CAJA DE MENSAJES PERSONALIZADA (Reemplaza alert/confirm)       -->
+    <!-- ===================================================================== -->
+    <div id="custom-modal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+        <div class="bg-[#0F172A] border-2 border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-pop">
+            <div class="flex items-center gap-3 mb-3">
+                <span id="modal-icon" class="text-3xl">ℹ️</span>
+                <h3 id="modal-title" class="text-xl font-bold text-sky-400">Aviso</h3>
+            </div>
+            <p id="modal-body" class="text-slate-200 text-sm sm:text-base leading-relaxed whitespace-pre-line mb-6"></p>
+            <div id="modal-actions" class="flex justify-end gap-3">
+                <!-- Botones generados dinámicamente -->
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- LÓGICA COMPLETA DEL JUEGO EN JAVASCRIPT                               -->
+    <!-- ===================================================================== -->
+    <script>
+        /**
+         * Sistema de Efectos de Sonido Sintetizados (Tone.js)
+         * Evita depender de archivos externos .mp3/.wav en GitHub Pages.
+         */
+        const SoundFX = {
+            enabled: true,
+            init() {
+                if (typeof Tone !== 'undefined' && Tone.context.state !== 'running') {
+                    Tone.start().catch(() => {});
+                }
+            },
+            playClick() {
+                if (!this.enabled || typeof Tone === 'undefined') return;
+                this.init();
+                const synth = new Tone.Synth({
+                    oscillator: { type: 'sine' },
+                    envelope: { attack: 0.005, decay: 0.08, sustain: 0, release: 0.05 }
+                }).toDestination();
+                synth.volume.value = -14;
+                synth.triggerAttackRelease('C5', '32n');
+            },
+            playValid() {
+                if (!this.enabled || typeof Tone === 'undefined') return;
+                this.init();
+                const synth = new Tone.Synth({
+                    oscillator: { type: 'triangle' },
+                    envelope: { attack: 0.01, decay: 0.15, sustain: 0.05, release: 0.1 }
+                }).toDestination();
+                synth.volume.value = -10;
+                synth.triggerAttackRelease('E5', '16n');
+                setTimeout(() => synth.triggerAttackRelease('G5', '16n'), 80);
+            },
+            playError() {
+                if (!this.enabled || typeof Tone === 'undefined') return;
+                this.init();
+                const synth = new Tone.Synth({
+                    oscillator: { type: 'sawtooth' },
+                    envelope: { attack: 0.01, decay: 0.25, sustain: 0, release: 0.1 }
+                }).toDestination();
+                synth.volume.value = -10;
+                synth.triggerAttackRelease('F3', '8n');
+                setTimeout(() => synth.triggerAttackRelease('D3', '8n'), 120);
+            },
+            playWin() {
+                if (!this.enabled || typeof Tone === 'undefined') return;
+                this.init();
+                const synth = new Tone.PolySynth(Tone.Synth).toDestination();
+                synth.volume.value = -8;
+                const now = Tone.now();
+                synth.triggerAttackRelease('C5', '16n', now);
+                synth.triggerAttackRelease('E5', '16n', now + 0.1);
+                synth.triggerAttackRelease('G5', '16n', now + 0.2);
+                synth.triggerAttackRelease('C6', '4n', now + 0.3);
+            }
+        };
+
+        /**
+         * Utilidad de Modal Personalizado (Sin usar alert() ni confirm())
+         */
+        function mostrarModal({ titulo, mensaje, icono = 'ℹ️', tipo = 'info', onConfirm = null }) {
+            const modal = document.getElementById('custom-modal');
+            const titleEl = document.getElementById('modal-title');
+            const bodyEl = document.getElementById('modal-body');
+            const iconEl = document.getElementById('modal-icon');
+            const actionsEl = document.getElementById('modal-actions');
+
+            titleEl.textContent = titulo;
+            bodyEl.textContent = mensaje;
+            iconEl.textContent = icono;
+            actionsEl.innerHTML = '';
+
+            const cerrar = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            };
+
+            if (tipo === 'confirm') {
+                const btnCancel = document.createElement('button');
+                btnCancel.className = 'px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-semibold transition cursor-pointer';
+                btnCancel.textContent = 'Cancelar';
+                btnCancel.onclick = () => {
+                    SoundFX.playClick();
+                    cerrar();
+                };
+
+                const btnOk = document.createElement('button');
+                btnOk.className = 'px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-semibold transition cursor-pointer';
+                btnOk.textContent = 'Sí, salir';
+                btnOk.onclick = () => {
+                    SoundFX.playClick();
+                    cerrar();
+                    if (onConfirm) onConfirm();
+                };
+
+                actionsEl.appendChild(btnCancel);
+                actionsEl.appendChild(btnOk);
+            } else {
+                const btnOk = document.createElement('button');
+                btnOk.className = 'px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold transition cursor-pointer';
+                btnOk.textContent = 'Entendido';
+                btnOk.onclick = () => {
+                    SoundFX.playClick();
+                    cerrar();
+                    if (onConfirm) onConfirm();
+                };
+                actionsEl.appendChild(btnOk);
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        /**
+         * Generador de Ilustraciones SVG de Respaldo
+         * Si una imagen local en 'ppal/', 'imageneslimonada/' o 'sandwich/' aún no se encuentra
+         * o está cargando, muestra una ilustración SVG atractiva al instante.
+         */
+        const VisualFallback = {
+            getMenuSVG(key) {
+                const svgs = {
+                    limonadappal: `
+                        <svg viewBox="0 0 160 120" class="w-36 h-28 mx-auto drop-shadow-md">
+                            <rect x="20" y="10" width="120" height="100" rx="16" fill="#1E293B" stroke="#FACC15" stroke-width="2"/>
+                            <path d="M55 30 L105 30 L98 95 C97 100 63 100 62 95 Z" fill="#FEF08A" stroke="#EAB308" stroke-width="3"/>
+                            <path d="M58 50 L102 50 L98 95 C97 100 63 100 62 95 Z" fill="#FDE047"/>
+                            <circle cx="102" cy="30" r="14" fill="#FACC15" stroke="#CA8A04" stroke-width="2"/>
+                            <line x1="85" y1="20" x2="72" y2="85" stroke="#22C55E" stroke-width="4" stroke-linecap="round"/>
+                        </svg>`,
+                    sandwichppal: `
+                        <svg viewBox="0 0 160 120" class="w-36 h-28 mx-auto drop-shadow-md">
+                            <rect x="20" y="10" width="120" height="100" rx="16" fill="#1E293B" stroke="#FB923C" stroke-width="2"/>
+                            <ellipse cx="80" cy="88" rx="48" ry="12" fill="#CBD5E1"/>
+                            <path d="M42 68 L80 42 L118 68 Z" fill="#D97706" stroke="#92400E" stroke-width="2"/>
+                            <path d="M40 72 L120 72 L115 82 L45 82 Z" fill="#FBBF24"/>
+                            <path d="M43 69 L117 69 L117 73 L43 73 Z" fill="#F43F5E"/>
+                            <path d="M42 64 L80 38 L118 64 Z" fill="#F59E0B" stroke="#B45309" stroke-width="2"/>
+                        </svg>`,
+                    robotppal: `
+                        <svg viewBox="0 0 160 120" class="w-36 h-28 mx-auto drop-shadow-md">
+                            <rect x="50" y="25" width="60" height="45" rx="8" fill="#94A3B8" stroke="#334155" stroke-width="3"/>
+                            <circle cx="68" cy="45" r="6" fill="#0F172A"/><circle cx="92" cy="45" r="6" fill="#0F172A"/>
+                            <rect x="65" y="56" width="30" height="6" rx="2" fill="#F8FAFC"/>
+                            <path d="M62 25 C62 10 98 10 98 25 Z" fill="#2563EB"/>
+                            <rect x="55" y="74" width="50" height="34" rx="6" fill="#EF4444" stroke="#1E293B" stroke-width="2"/>
+                        </svg>`,
+                    susi1ppal: `
+                        <svg viewBox="0 0 160 120" class="w-36 h-28 mx-auto drop-shadow-md">
+                            <circle cx="80" cy="52" r="26" fill="#581C87"/>
+                            <rect x="60" y="36" width="40" height="36" rx="12" fill="#FDBA74"/>
+                            <circle cx="71" cy="50" r="3.5" fill="#1E293B"/><circle cx="89" cy="50" r="3.5" fill="#1E293B"/>
+                            <path d="M74 60 Q80 65 86 60" stroke="#BE185D" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+                            <circle cx="98" cy="30" r="8" fill="#EC4899"/>
+                            <path d="M62 74 L98 74 L106 108 L54 108 Z" fill="#831843"/>
+                        </svg>`,
+                    personaje_rojoppal: `
+                        <svg viewBox="0 0 160 120" class="w-36 h-28 mx-auto drop-shadow-md">
+                            <ellipse cx="70" cy="24" rx="10" ry="14" fill="#22C55E"/>
+                            <ellipse cx="90" cy="22" rx="10" ry="15" fill="#22C55E"/>
+                            <rect x="48" y="32" width="64" height="36" rx="8" fill="#EF4444"/>
+                            <circle cx="68" cy="50" r="4" fill="#0F172A"/><circle cx="92" cy="50" r="4" fill="#0F172A"/>
+                            <rect x="68" y="68" width="24" height="36" rx="6" fill="#F97316"/>
+                            <text x="80" y="92" text-anchor="middle" fill="#0F172A" font-weight="bold" font-size="16">3</text>
+                        </svg>`
+                };
+                return svgs[key] || `<div class="text-5xl py-4">🧩</div>`;
+            },
+
+            getSimSVG(stepName, puntaje = null) {
+                const map = {
+                    // Nivel 1: Limonada
+                    limonada: { emoji: '🍋🥤', label: '¡Listos para preparar Limonada!', bg: 'from-yellow-900/40 to-amber-900/20', border: 'border-yellow-500/50' },
+                    vaso_vacio: { emoji: '🥛', label: 'Vaso vacío y limpio sobre la mesa', bg: 'from-sky-900/40 to-slate-800', border: 'border-sky-400/50' },
+                    limon_cortado: { emoji: '🔪🍋', label: 'Limón fresco cortado por la mitad', bg: 'from-lime-900/40 to-slate-800', border: 'border-lime-400/50' },
+                    jugo_en_vaso: { emoji: '🍋💧', label: 'Jugo de limón exprimido en el vaso', bg: 'from-yellow-900/50 to-slate-800', border: 'border-yellow-400/50' },
+                    agua_anadida: { emoji: '🚰🥛', label: 'Agua fresca añadida al vaso', bg: 'from-cyan-900/50 to-slate-800', border: 'border-cyan-400/50' },
+                    azucar_anadida: { emoji: '🍚✨', label: 'Azúcar añadida al vaso', bg: 'from-amber-900/40 to-slate-800', border: 'border-amber-300/50' },
+                    revolviendo: { emoji: '🥄🌀', label: 'Revolviendo la limonada con cuchara', bg: 'from-yellow-800/50 to-emerald-900/30', border: 'border-yellow-400/60' },
+                    bebiendo: { emoji: '😋🥤', label: '¡Disfrutando una deliciosa limonada!', bg: 'from-emerald-900/50 to-slate-800', border: 'border-emerald-400/60' },
+                    error_sin_vaso: { emoji: '💦❌', label: '¡Derrame en la mesa! Falta el vaso', bg: 'from-red-950 to-slate-900', border: 'border-red-500' },
+                    error_mezcla: { emoji: '⚠️❌', label: 'Error de secuencia en la preparación', bg: 'from-red-950 to-slate-900', border: 'border-red-500' },
+                    error_sal: { emoji: '🧂🤢', label: '¡Error grave! Le pusiste sal a la limonada', bg: 'from-red-950 to-slate-900', border: 'border-red-500' },
+
+                    // Nivel 2: Sándwich
+                    sandwich_listo: { emoji: '🥪✨', label: '¡Listos para preparar un Sándwich!', bg: 'from-amber-900/40 to-orange-900/20', border: 'border-amber-500/50' },
+                    plato_vacio: { emoji: '🍽️', label: 'Plato limpio colocado en la mesa', bg: 'from-slate-800 to-slate-900', border: 'border-sky-400/50' },
+                    pan_en_plato: { emoji: '🍞🍽️', label: 'Rebanadas de pan en el plato', bg: 'from-amber-900/40 to-slate-800', border: 'border-amber-400/50' },
+                    frasco_abierto: { emoji: '🧈🔓', label: 'Frasco de mantequilla destapado', bg: 'from-yellow-900/40 to-slate-800', border: 'border-yellow-400/50' },
+                    pan_con_mantequilla: { emoji: '🔪🧈🍞', label: 'Mantequilla untada en el pan', bg: 'from-yellow-800/40 to-slate-800', border: 'border-yellow-400/60' },
+                    sandwich_jamon: { emoji: '🍖🍞', label: 'Rebanada de jamón sobre el pan', bg: 'from-rose-900/40 to-slate-800', border: 'border-rose-400/50' },
+                    sandwich_queso: { emoji: '🧀🍖🍞', label: 'Rebanada de queso sobre el jamón', bg: 'from-amber-800/40 to-slate-800', border: 'border-amber-400/60' },
+                    sandwich_cerrado: { emoji: '🥪', label: 'Sándwich cerrado y listo para tostar', bg: 'from-orange-900/40 to-slate-800', border: 'border-orange-400/60' },
+                    tostando: { emoji: '🔥🥪', label: 'Tostando el sándwich hasta dorar', bg: 'from-orange-800/50 to-red-950/40', border: 'border-orange-500' },
+                    comiendo_sandwich: { emoji: '😋🥪', label: '¡Comiendo el sándwich tostado!', bg: 'from-emerald-900/50 to-slate-800', border: 'border-emerald-400' },
+                    error_sin_plato: { emoji: '🍞❌', label: '¡Pusiste el pan sin plato en la mesa!', bg: 'from-red-950 to-slate-900', border: 'border-red-500' },
+                    error_frasco_cerrado: { emoji: '🔒🧈', label: '¡El frasco de mantequilla está cerrado!', bg: 'from-red-950 to-slate-900', border: 'border-red-500' },
+                    trampa_platano: { emoji: '🍌🤢', label: '¡Cáscara de plátano en el sándwich!', bg: 'from-red-950 to-slate-900', border: 'border-red-500' },
+                    trampa_microondas: { emoji: '⚡💥', label: '¡Peligro! Metal en el microondas', bg: 'from-red-950 to-slate-900', border: 'border-red-500' },
+                    trampa_nevera: { emoji: '❄️🍞', label: 'Guardaste el pan en la nevera', bg: 'from-blue-950 to-slate-900', border: 'border-blue-400' },
+
+                    // Resultados finales
+                    completada: { emoji: '🏆🎉', label: '¡MISIÓN COMPLETADA!', bg: 'from-emerald-900/60 to-teal-950/60', border: 'border-emerald-400' },
+                    no_completada: { emoji: '📋🔄', label: 'INTENTO FINALIZADO', bg: 'from-rose-950/70 to-slate-900', border: 'border-rose-500' }
+                };
+
+                const info = map[stepName] || { emoji: '🧩', label: stepName, bg: 'from-slate-800 to-slate-900', border: 'border-slate-600' };
+                const badgePts = puntaje !== null
+                    ? `<div class="mt-2 px-4 py-1 rounded-full ${stepName === 'completada' ? 'bg-emerald-500 text-slate-950' : 'bg-rose-500 text-white'} font-extrabold text-lg shadow-lg">
+                        ${puntaje} PTS <span class="text-xs font-semibold opacity-90">TOTAL ACUMULADO</span>
+                       </div>`
+                    : '';
+
+                return `
+                    <div class="w-full h-full flex flex-col items-center justify-center rounded-xl bg-gradient-to-br ${info.bg} border-2 ${info.border} p-4 text-center animate-pop">
+                        <div class="text-5xl sm:text-6xl mb-2 drop-shadow">${info.emoji}</div>
+                        <div class="text-sm sm:text-base font-bold text-slate-100">${info.label}</div>
+                        ${badgePts}
+                    </div>
+                `;
+            }
+        };
+
+        /**
+         * Clase Principal de la Aplicación Web: Aprende Algoritmos Jugando
+         * Replica fielmente toda la lógica, reglas, puntajes y estados de ppal.py
+         */
+        class AplicacionAlgoritmos {
+            constructor() {
+                this.appContainer = document.getElementById('app');
+
+                // Rutas relativas para GitHub Pages (soporta .png y .jpg automáticamente)
+                this.rutaPpal = 'ppal';
+                this.rutaLimonada = 'imageneslimonada';
+                this.rutaSandwich = 'sandwich';
+
+                // Estado del nivel activo
+                this.nivelActual = 1;
+                this.tituloNivel = '';
+                this.carpetaNivel = '';
+                this.imagenPortada = '';
+                this.respaldoPortada = null;
+                this.instruccionesDisponibles = [];
+                this.instruccionesMezcladas = [];
+
+                this.algoritmoUsuario = [];
+                this.indiceSeleccionado = -1;
+                this.pasosSimulacion = [];
+                this.indiceSim = 0;
+                this.puntajeFinal = 0;
+                this.algoritmoCompletadoOk = false;
+                this.ejecutando = false;
+                this.timerId = null;
+
+                this.maxIntentos = 3;
+                this.intentosUsados = 0;
+                this.penalizacionAcumulada = 0;
+                this.nivelFinalizado = false;
+
+                this.mostrarMenuPrincipal();
+            }
+
+            limpiarTimer() {
+                if (this.timerId !== null) {
+                    clearTimeout(this.timerId);
+                    this.timerId = null;
+                }
+                this.ejecutando = false;
+            }
+
+            /**
+             * Helper para cargar imágenes desde carpetas locales en GitHub Pages
+             * Intenta .png, luego .jpg, y si no existen usa el SVG de respaldo.
+             */
+            crearHTMLImagenConRespaldo(carpeta, nombreBase, altTexto, clasesImg, htmlFallback) {
+                const rutaPng = `${carpeta}/${nombreBase}.png`;
+                const rutaJpg = `${carpeta}/${nombreBase}.jpg`;
+                const fallbackEncoded = encodeURIComponent(htmlFallback);
+
+                return `
+                    <img
+                        src="${rutaPng}"
+                        alt="${altTexto}"
+                        class="${clasesImg}"
+                        data-tried-jpg="false"
+                        onerror="
+                            if (this.dataset.triedJpg === 'false') {
+                                this.dataset.triedJpg = 'true';
+                                this.src = '${rutaJpg}';
+                            } else {
+                                const wrapper = document.createElement('div');
+                                wrapper.className = 'w-full h-full flex items-center justify-center';
+                                wrapper.innerHTML = decodeURIComponent('${fallbackEncoded}');
+                                this.replaceWith(wrapper);
+                            }
+                        "
+                    />
+                `;
+            }
+
+            // =========================================================================
+            // MENÚ PRINCIPAL (5 NIVELES CLICABLES)
+            // =========================================================================
+            mostrarMenuPrincipal() {
+                this.limpiarTimer();
+                document.title = "Aprende Algoritmos - Selección de Nivel";
+
+                const niveles = [
+                    {
+                        num: 1,
+                        titulo: "NIVEL 1",
+                        subtitulo: "Hacer Limonada",
+                        estado: "✅ DISPONIBLE",
+                        img: "limonadappal",
+                        disponible: true,
+                        borderClass: "border-green-500 hover:border-green-400",
+                        estadoClass: "text-green-400",
+                        bgCard: "bg-[#0F172A]",
+                        accion: () => this.iniciarNivel(1)
+                    },
+                    {
+                        num: 2,
+                        titulo: "NIVEL 2",
+                        subtitulo: "Preparar Sándwich",
+                        estado: "✅ DISPONIBLE",
+                        img: "sandwichppal",
+                        disponible: true,
+                        borderClass: "border-green-500 hover:border-green-400",
+                        estadoClass: "text-green-400",
+                        bgCard: "bg-[#0F172A]",
+                        accion: () => this.iniciarNivel(2)
+                    },
+                    {
+                        num: 3,
+                        titulo: "NIVEL 3",
+                        subtitulo: "Reto Intermedio",
+                        estado: "🚧 EN CONSTRUCCIÓN",
+                        img: "robotppal",
+                        disponible: false,
+                        borderClass: "border-amber-500/80 hover:border-amber-400",
+                        estadoClass: "text-yellow-400",
+                        bgCard: "bg-[#162032]",
+                        accion: () => this.avisoConstruccion(3)
+                    },
+                    {
+                        num: 4,
+                        titulo: "NIVEL 4",
+                        subtitulo: "Reto Avanzado",
+                        estado: "🚧 EN CONSTRUCCIÓN",
+                        img: "susi1ppal",
+                        disponible: false,
+                        borderClass: "border-slate-500 hover:border-slate-400",
+                        estadoClass: "text-yellow-400",
+                        bgCard: "bg-[#162032]",
+                        accion: () => this.avisoConstruccion(4)
+                    },
+                    {
+                        num: 5,
+                        titulo: "NIVEL 5",
+                        subtitulo: "Desafío Maestro",
+                        estado: "🚧 EN CONSTRUCCIÓN",
+                        img: "personaje_rojoppal",
+                        disponible: false,
+                        borderClass: "border-slate-500 hover:border-slate-400",
+                        estadoClass: "text-yellow-400",
+                        bgCard: "bg-[#162032]",
+                        accion: () => this.avisoConstruccion(5)
+                    }
+                ];
+
+                // Banner de respaldo si cabecera.jpg / cabecera.png no está presente
+                const bannerFallback = `
+                    <div class="w-full bg-gradient-to-r from-[#09152B] via-[#0F2447] to-[#09152B] py-5 px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+                        <div class="flex items-center gap-4">
+                            <div class="w-14 h-14 rounded-xl bg-sky-500/20 border-2 border-sky-400 flex items-center justify-center text-3xl font-extrabold text-sky-300 shadow-inner">A</div>
+                            <div>
+                                <div class="text-xs uppercase tracking-widest text-sky-400 font-bold">Unidad Educativa El Ángel</div>
+                                <h1 class="text-2xl sm:text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-sky-300 via-amber-300 to-orange-400">
+                                    🧠 APRENDE ALGORITMOS JUGANDO
+                                </h1>
+                                <p class="text-slate-300 text-xs sm:text-sm">Haz clic sobre un nivel disponible para comenzar tu reto</p>
+                            </div>
+                        </div>
+                        <div class="text-right text-xs text-slate-400 italic">
+                            Desarrollado por<br><span class="text-slate-200 font-semibold not-italic">Oswar Castellano</span>
+                        </div>
+                    </div>
+                `;
+
+                const headerHTML = this.crearHTMLImagenConRespaldo(
+                    this.rutaPpal,
+                    'cabecera',
+                    'Aprende Algoritmos Jugando - Unidad Educativa El Ángel',
+                    'w-full max-h-36 object-contain mx-auto bg-[#071326]',
+                    bannerFallback
+                );
+
+                this.appContainer.innerHTML = `
+                    <div class="flex-1 flex flex-col justify-between animate-pop">
+                        <!-- Cabecera Institucional -->
+                        <header class="bg-[#0F172A] border-2 border-slate-700 rounded-2xl overflow-hidden shadow-xl mb-6">
+                            ${headerHTML}
+                        </header>
+
+                        <!-- Cuadrícula de 5 Niveles -->
+                        <main class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 flex-1">
+                            ${niveles.map((info, i) => `
+                                <div id="card-nivel-${info.num}"
+                                     class="${info.bgCard} border-2 ${info.borderClass} rounded-2xl p-4 flex flex-col items-center justify-between cursor-pointer card-hover shadow-lg">
+                                    <div class="text-center mb-2">
+                                        <h2 class="text-lg font-extrabold ${info.disponible ? 'text-white' : 'text-slate-300'}">${info.titulo}</h2>
+                                        <p class="text-base font-bold ${info.disponible ? 'text-sky-300' : 'text-slate-400'}">${info.subtitulo}</p>
+                                    </div>
+
+                                    <div class="w-40 h-32 flex items-center justify-center my-2 overflow-hidden rounded-xl">
+                                        ${this.crearHTMLImagenConRespaldo(
+                                            this.rutaPpal,
+                                            info.img,
+                                            info.subtitulo,
+                                            'max-w-full max-h-full object-contain rounded-lg',
+                                            VisualFallback.getMenuSVG(info.img)
+                                        )}
+                                    </div>
+
+                                    <div class="mt-2 text-xs sm:text-sm font-extrabold tracking-wide ${info.estadoClass}">
+                                        ${info.estado}
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </main>
+
+                        <!-- Pie de página -->
+                        <footer class="mt-6 text-center text-xs text-slate-400 flex flex-col sm:flex-row items-center justify-between gap-2 px-2">
+                            <span>Unidad Educativa El Ángel • Pensamiento Computacional</span>
+                            <div class="flex items-center gap-3">
+                                <button id="btn-toggle-sound" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer">
+                                    ${SoundFX.enabled ? '🔊 Sonido: ON' : '🔇 Sonido: OFF'}
+                                </button>
+                                <span>Desarrollado por <strong class="text-slate-200">Oswar Castellano</strong></span>
+                            </div>
+                        </footer>
+                    </div>
+                `;
+
+                // Asignar eventos de clic a cada tarjeta de nivel
+                niveles.forEach(info => {
+                    const card = document.getElementById(`card-nivel-${info.num}`);
+                    if (card) {
+                        card.addEventListener('click', () => {
+                            SoundFX.playClick();
+                            info.accion();
+                        });
+                    }
+                });
+
+                document.getElementById('btn-toggle-sound').addEventListener('click', (e) => {
+                    SoundFX.enabled = !SoundFX.enabled;
+                    e.target.textContent = SoundFX.enabled ? '🔊 Sonido: ON' : '🔇 Sonido: OFF';
+                    if (SoundFX.enabled) SoundFX.playClick();
+                });
+            }
+
+            avisoConstruccion(numNivel) {
+                mostrarModal({
+                    titulo: `Nivel ${numNivel} - En construcción`,
+                    mensaje: `🚧 El Nivel ${numNivel} aún está en construcción.\n\nPor ahora puedes jugar y completar el Nivel 1 y el Nivel 2.`,
+                    icono: '🚧',
+                    tipo: 'info'
+                });
+            }
+
+            // =========================================================================
+            // MOTOR UNIFICADO PARA NIVEL 1 Y NIVEL 2
+            // =========================================================================
+            iniciarNivel(numNivel) {
+                this.nivelActual = numNivel;
+                this.limpiarTimer();
+
+                if (numNivel === 1) {
+                    this.tituloNivel = "Nivel 1: Hacer Limonada";
+                    this.carpetaNivel = this.rutaLimonada;
+                    this.imagenPortada = "limonada";
+                    this.respaldoPortada = null;
+                    this.instruccionesDisponibles = [
+                        "Tomar un vaso vacío y limpio",
+                        "Cortar un limón por la mitad",
+                        "Exprimir el jugo del limón dentro del vaso",
+                        "Agregar agua al vaso",
+                        "Añadir azúcar al gusto",
+                        "Revolver la mezcla con una cuchara",
+                        "Beber la limonada",
+                        "Agregar sal",
+                        "Lavar el vaso"
+                    ];
+                } else {
+                    this.tituloNivel = "Nivel 2: Preparar un Sándwich";
+                    this.carpetaNivel = this.rutaSandwich;
+                    this.imagenPortada = "sandwich_listo";
+                    this.respaldoPortada = "sandwich_cerrado";
+                    this.instruccionesDisponibles = [
+                        "Tomar un plato limpio y colocarlo en la mesa",
+                        "Tomar dos rebanadas de pan y ponerlas en el plato",
+                        "Abrir el frasco de mantequilla",
+                        "Untar mantequilla en el pan con un cuchillo",
+                        "Colocar una rebanada de jamón sobre el pan",
+                        "Colocar una rebanada de queso sobre el jamón",
+                        "Cerrar el sándwich con la otra rebanada de pan",
+                        "Tostar el sándwich en la sandwichera",
+                        "Comer el sándwich tostado",
+                        "Poner cáscara de plátano en el pan",
+                        "Meter el plato de metal en el microondas",
+                        "Guardar el pan en la nevera"
+                    ];
+                }
+
+                document.title = `Aprende Algoritmos - ${this.tituloNivel}`;
+                this.algoritmoUsuario = [];
+                this.indiceSeleccionado = -1;
+                this.pasosSimulacion = [];
+                this.indiceSim = 0;
+                this.puntajeFinal = 0;
+                this.algoritmoCompletadoOk = false;
+                this.ejecutando = false;
+                this.intentosUsados = 0;
+                this.penalizacionAcumulada = 0;
+                this.nivelFinalizado = false;
+
+                this.construirInterfazNivel();
+                this.mezclarInstrucciones();
+                this.actualizarEstadisticas();
+                this.renderizarListaAlgoritmo();
+
+                this.mostrarImagen(
+                    this.imagenPortada,
+                    `¡Bienvenido al ${this.tituloNivel}! Tienes 3 oportunidades. Arma tu algoritmo y presiona EJECUTAR`,
+                    this.respaldoPortada
+                );
+            }
+
+            salirAlMenu() {
+                if (this.ejecutando) {
+                    mostrarModal({
+                        titulo: "Salir del nivel",
+                        mensaje: "La simulación está en curso. ¿Seguro que deseas salir y volver al menú principal?",
+                        icono: "⚠️",
+                        tipo: "confirm",
+                        onConfirm: () => this.mostrarMenuPrincipal()
+                    });
+                    return;
+                }
+                this.mostrarMenuPrincipal();
+            }
+
+            construirInterfazNivel() {
+                this.appContainer.innerHTML = `
+                    <div class="flex-1 flex flex-col lg:flex-row gap-4 animate-pop">
+                        <!-- ========================================================= -->
+                        <!-- PANEL IZQUIERDO: INSTRUCCIONES Y ESTADÍSTICAS             -->
+                        <!-- ========================================================= -->
+                        <aside class="w-full lg:w-[375px] bg-[#0F172A] rounded-2xl p-4 flex flex-col justify-between border border-slate-800 shadow-xl shrink-0">
+                            <div>
+                                <div class="text-center mb-3">
+                                    <h2 class="text-sm sm:text-base font-extrabold text-sky-400 tracking-wide">
+                                        🧩 INSTRUCCIONES DISPONIBLES
+                                    </h2>
+                                    <p class="text-xs text-slate-400">(Haz clic para agregar al algoritmo)</p>
+                                </div>
+
+                                <!-- Lista de botones de instrucciones -->
+                                <div id="contenedor-instrucciones" class="flex flex-col gap-1.5 max-h-[340px] lg:max-h-[410px] overflow-y-auto pr-1">
+                                </div>
+
+                                <button id="btn-mezclar"
+                                    class="w-full mt-3 py-2 px-3 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs sm:text-sm font-bold transition cursor-pointer shadow">
+                                    🔀 Mezclar Instrucciones
+                                </button>
+                            </div>
+
+                            <!-- Panel de Estadísticas del Intento -->
+                            <div class="mt-4 bg-[#1E293B] border border-slate-700 rounded-xl p-3">
+                                <h3 class="text-xs font-extrabold text-yellow-400 mb-2">
+                                    📊 ESTADÍSTICAS DEL INTENTO
+                                </h3>
+                                <div class="space-y-1 text-xs">
+                                    <div id="stat-ejecuciones" class="font-bold text-slate-200">
+                                        Ejecuciones realizadas: 0 / 3
+                                    </div>
+                                    <div id="stat-restantes" class="font-bold text-green-400">
+                                        Oportunidades restantes: 3
+                                    </div>
+                                    <div id="stat-penalizacion" class="text-red-400">
+                                        Penalización por reintento: -0 pts
+                                    </div>
+                                    <div id="stat-puntos" class="font-bold text-sky-400">
+                                        Puntuación acumulada: -- / 20 pts
+                                    </div>
+                                </div>
+                            </div>
+                        </aside>
+
+                        <!-- ========================================================= -->
+                        <!-- PANEL DERECHO: SIMULACIÓN (ARRIBA) Y ALGORITMO (ABAJO)    -->
+                        <!-- ========================================================= -->
+                        <section class="flex-1 flex flex-col gap-4">
+                            <!-- 1. ÁREA DE SIMULACIÓN -->
+                            <div class="bg-[#0F172A] border-2 border-slate-700 rounded-2xl overflow-hidden shadow-xl flex flex-col">
+                                <!-- Cabecera de Simulación -->
+                                <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-slate-900/80 border-b border-slate-800">
+                                    <h1 class="text-sm sm:text-base font-extrabold text-yellow-400">
+                                        📺 ${this.tituloNivel}
+                                    </h1>
+                                    <div class="flex items-center gap-4 text-xs sm:text-sm font-bold">
+                                        <span id="top-puntaje" class="text-green-400">Puntuación: -- / 20 pts</span>
+                                        <span id="top-intentos" class="text-sky-400">Ejecuciones: 0/3</span>
+                                    </div>
+                                </div>
+
+                                <!-- Visor Central de Imagen / Animación -->
+                                <div id="visor-simulacion" class="h-60 sm:h-64 flex items-center justify-center p-3 bg-[#0F172A] relative overflow-hidden">
+                                </div>
+
+                                <!-- Barra Inferior de Estado del Paso -->
+                                <div id="lbl-estado-sim" class="bg-[#1E293B] text-white text-xs sm:text-sm font-bold text-center py-2.5 px-4 border-t border-slate-700 min-h-[42px] flex items-center justify-center">
+                                </div>
+                            </div>
+
+                            <!-- 2. ÁREA DEL ALGORITMO ARMADO -->
+                            <div class="flex-1 bg-[#0F172A] border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col">
+                                <div class="flex items-center justify-between mb-2">
+                                    <h2 class="text-sm sm:text-base font-extrabold text-sky-400">
+                                        📋 TU ALGORITMO (Orden de Ejecución)
+                                    </h2>
+                                    <span id="contador-pasos" class="text-xs text-slate-400 font-semibold">0 pasos</span>
+                                </div>
+
+                                <div class="flex-1 flex flex-col sm:flex-row gap-3">
+                                    <!-- Lista ordenada del usuario -->
+                                    <div id="lista-algoritmo"
+                                         class="flex-1 bg-[#1E293B] rounded-xl p-2 overflow-y-auto min-h-[210px] max-h-[290px] border border-slate-700/80 space-y-1">
+                                    </div>
+
+                                    <!-- Botonera de Controles -->
+                                    <div class="w-full sm:w-44 flex flex-col justify-between gap-2">
+                                        <div class="grid grid-cols-2 sm:grid-cols-1 gap-1.5">
+                                            <button id="btn-subir" class="py-2 px-3 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold transition cursor-pointer">
+                                                ⬆️ Subir Paso
+                                            </button>
+                                            <button id="btn-bajar" class="py-2 px-3 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold transition cursor-pointer">
+                                                ⬇️ Bajar Paso
+                                            </button>
+                                            <button id="btn-quitar" class="py-2 px-3 rounded-xl bg-red-900 hover:bg-red-800 text-white text-xs font-bold transition cursor-pointer">
+                                                ❌ Quitar Paso
+                                            </button>
+                                            <button id="btn-limpiar" class="py-2 px-3 rounded-xl bg-slate-600 hover:bg-slate-500 text-white text-xs font-bold transition cursor-pointer">
+                                                🗑️ Limpiar Lista
+                                            </button>
+                                            <button id="btn-reiniciar" class="py-2 px-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition cursor-pointer">
+                                                🔁 Jugar de nuevo
+                                            </button>
+                                            <button id="btn-salir" class="py-2 px-3 rounded-xl bg-red-700 hover:bg-red-600 text-white text-xs font-bold transition cursor-pointer">
+                                                🚪 Salir
+                                            </button>
+                                        </div>
+
+                                        <button id="btn-ejecutar"
+                                            class="w-full py-3 px-4 rounded-xl bg-green-600 hover:bg-green-500 text-white text-sm sm:text-base font-extrabold tracking-wide transition cursor-pointer shadow-lg shadow-green-950/50 mt-1">
+                                            ▶️ EJECUTAR
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+                `;
+
+                // Conectar eventos de botones
+                document.getElementById('btn-mezclar').addEventListener('click', () => {
+                    SoundFX.playClick();
+                    this.mezclarInstrucciones();
+                });
+                document.getElementById('btn-subir').addEventListener('click', () => this.subirPaso());
+                document.getElementById('btn-bajar').addEventListener('click', () => this.bajarPaso());
+                document.getElementById('btn-quitar').addEventListener('click', () => this.quitarPaso());
+                document.getElementById('btn-limpiar').addEventListener('click', () => this.limpiarAlgoritmo());
+                document.getElementById('btn-reiniciar').addEventListener('click', () => this.jugarDeNuevo());
+                document.getElementById('btn-salir').addEventListener('click', () => this.salirAlMenu());
+                document.getElementById('btn-ejecutar').addEventListener('click', () => this.iniciarEvaluacion());
+            }
+
+            // --- ESTADÍSTICAS Y CONTROLES DE LISTA ---
+            actualizarEstadisticas(puntosMostrados = null) {
+                const restantes = Math.max(0, this.maxIntentos - this.intentosUsados);
+                const statEj = document.getElementById('stat-ejecuciones');
+                const statRest = document.getElementById('stat-restantes');
+                const statPen = document.getElementById('stat-penalizacion');
+                const statPts = document.getElementById('stat-puntos');
+                const topInt = document.getElementById('top-intentos');
+
+                if (!statEj) return;
+
+                statEj.textContent = `Ejecuciones realizadas: ${this.intentosUsados} / ${this.maxIntentos}`;
+                statRest.textContent = `Oportunidades restantes: ${restantes}`;
+                statRest.className = `font-bold ${
+                    restantes > 1 ? 'text-green-400' : (restantes === 1 ? 'text-yellow-400' : 'text-red-400')
+                }`;
+                statPen.textContent = `Penalización por reintento: -${this.penalizacionAcumulada} pts`;
+                topInt.textContent = `Ejecuciones: ${this.intentosUsados}/${this.maxIntentos}`;
+
+                if (puntosMostrados !== null) {
+                    statPts.textContent = `Puntuación acumulada: ${puntosMostrados} / 20 pts`;
+                } else {
+                    statPts.textContent = `Puntuación acumulada: -- / 20 pts`;
+                }
+            }
+
+            mezclarInstrucciones() {
+                const contenedor = document.getElementById('contenedor-instrucciones');
+                if (!contenedor) return;
+
+                const mezcladas = [...this.instruccionesDisponibles];
+                for (let i = mezcladas.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [mezcladas[i], mezcladas[j]] = [mezcladas[j], mezcladas[i]];
+                }
+                this.instruccionesMezcladas = mezcladas;
+
+                contenedor.innerHTML = '';
+                mezcladas.forEach(texto => {
+                    const btn = document.createElement('button');
+                    btn.className = 'w-full text-left px-3 py-2 rounded-xl bg-[#1E293B] hover:bg-blue-600 text-slate-200 hover:text-white text-xs font-semibold transition cursor-pointer border border-slate-700/60 flex items-start gap-2';
+                    btn.innerHTML = `<span class="text-sky-400 font-bold shrink-0">➕</span><span>${texto}</span>`;
+                    btn.addEventListener('click', () => this.agregarPaso(texto));
+                    contenedor.appendChild(btn);
+                });
+            }
+
+            agregarPaso(texto) {
+                if (this.ejecutando || this.nivelFinalizado) return;
+                SoundFX.playClick();
+                this.algoritmoUsuario.push(texto);
+                this.indiceSeleccionado = this.algoritmoUsuario.length - 1;
+                this.renderizarListaAlgoritmo();
+            }
+
+            subirPaso() {
+                if (this.ejecutando || this.nivelFinalizado) return;
+                if (this.indiceSeleccionado <= 0 || this.indiceSeleccionado >= this.algoritmoUsuario.length) return;
+                SoundFX.playClick();
+                const idx = this.indiceSeleccionado;
+                [this.algoritmoUsuario[idx], this.algoritmoUsuario[idx - 1]] =
+                    [this.algoritmoUsuario[idx - 1], this.algoritmoUsuario[idx]];
+                this.indiceSeleccionado = idx - 1;
+                this.renderizarListaAlgoritmo();
+            }
+
+            bajarPaso() {
+                if (this.ejecutando || this.nivelFinalizado) return;
+                if (this.indiceSeleccionado < 0 || this.indiceSeleccionado >= this.algoritmoUsuario.length - 1) return;
+                SoundFX.playClick();
+                const idx = this.indiceSeleccionado;
+                [this.algoritmoUsuario[idx], this.algoritmoUsuario[idx + 1]] =
+                    [this.algoritmoUsuario[idx + 1], this.algoritmoUsuario[idx]];
+                this.indiceSeleccionado = idx + 1;
+                this.renderizarListaAlgoritmo();
+            }
+
+            quitarPaso() {
+                if (this.ejecutando || this.nivelFinalizado) return;
+                if (this.indiceSeleccionado < 0 || this.indiceSeleccionado >= this.algoritmoUsuario.length) return;
+                SoundFX.playClick();
+                this.algoritmoUsuario.splice(this.indiceSeleccionado, 1);
+                if (this.indiceSeleccionado >= this.algoritmoUsuario.length) {
+                    this.indiceSeleccionado = this.algoritmoUsuario.length - 1;
+                }
+                this.renderizarListaAlgoritmo();
+            }
+
+            limpiarAlgoritmo() {
+                if (this.ejecutando || this.nivelFinalizado) return;
+                SoundFX.playClick();
+                this.algoritmoUsuario = [];
+                this.indiceSeleccionado = -1;
+                this.renderizarListaAlgoritmo();
+                this.mostrarImagen(
+                    this.imagenPortada,
+                    "Lista limpiada. Ajusta tu algoritmo y vuelve a ejecutar.",
+                    this.respaldoPortada
+                );
+            }
+
+            jugarDeNuevo() {
+                if (this.ejecutando) return;
+                SoundFX.playClick();
+                this.iniciarNivel(this.nivelActual);
+            }
+
+            renderizarListaAlgoritmo(indiceResaltadoSimulacion = null) {
+                const listaEl = document.getElementById('lista-algoritmo');
+                const contadorEl = document.getElementById('contador-pasos');
+                if (!listaEl) return;
+
+                contadorEl.textContent = `${this.algoritmoUsuario.length} paso(s)`;
+
+                if (this.algoritmoUsuario.length === 0) {
+                    listaEl.innerHTML = `
+                        <div class="h-full flex flex-col items-center justify-center text-slate-500 text-xs sm:text-sm py-10 text-center">
+                            <span class="text-2xl mb-1">👈</span>
+                            <span>Haz clic en las instrucciones de la izquierda para construir tu algoritmo</span>
+                        </div>
+                    `;
+                    return;
+                }
+
+                listaEl.innerHTML = '';
+                this.algoritmoUsuario.forEach((paso, idx) => {
+                    const item = document.createElement('div');
+                    const esSeleccionado = (indiceResaltadoSimulacion !== null)
+                        ? (idx === indiceResaltadoSimulacion)
+                        : (idx === this.indiceSeleccionado);
+
+                    item.className = `px-3 py-2 rounded-lg text-xs sm:text-sm font-medium cursor-pointer transition flex items-center gap-2 ${
+                        esSeleccionado
+                            ? 'bg-blue-600 text-white font-bold shadow step-active'
+                            : 'bg-slate-800/80 hover:bg-slate-700/80 text-slate-200'
+                    }`;
+                    item.innerHTML = `<span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-slate-950/60 text-xs font-extrabold shrink-0">${idx + 1}</span><span>${paso}</span>`;
+
+                    item.addEventListener('click', () => {
+                        if (this.ejecutando || this.nivelFinalizado) return;
+                        SoundFX.playClick();
+                        this.indiceSeleccionado = idx;
+                        this.renderizarListaAlgoritmo();
+                    });
+
+                    listaEl.appendChild(item);
+
+                    if (esSeleccionado) {
+                        item.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                    }
+                });
+            }
+
+            // --- RENDERIZADO DE IMÁGENES Y PUNTAJE CENTRAL ---
+            mostrarImagen(nombreBase, textoEstado, respaldo = null, puntajeSuperpuesto = null) {
+                const estadoEl = document.getElementById('lbl-estado-sim');
+                const visorEl = document.getElementById('visor-simulacion');
+                if (estadoEl) estadoEl.textContent = textoEstado;
+                if (!visorEl) return;
+
+                const fallbackHTML = VisualFallback.getSimSVG(nombreBase, puntajeSuperpuesto);
+                const fallbackEncoded = encodeURIComponent(fallbackHTML);
+
+                // Insignia de puntaje superpuesto cuando termina (igual que ImageDraw en ppal.py)
+                const overlayPts = puntajeSuperpuesto !== null ? `
+                    <div class="absolute ${nombreBase === 'completada' ? 'bottom-4' : 'top-1/2 -translate-y-1/2'} inset-x-0 flex flex-col items-center pointer-events-none">
+                        <div class="px-5 py-1.5 rounded-2xl bg-white/95 shadow-2xl border-2 ${nombreBase === 'completada' ? 'border-green-600' : 'border-red-600'} text-center">
+                            <div class="text-xl sm:text-2xl font-black ${nombreBase === 'completada' ? 'text-green-600' : 'text-red-600'} leading-tight">
+                                ${puntajeSuperpuesto} PTS
+                            </div>
+                            <div class="text-[10px] font-extrabold text-slate-800 tracking-wider">
+                                TOTAL ACUMULADO
+                            </div>
+                        </div>
+                    </div>
+                ` : '';
+
+                const rutaPng = `${this.carpetaNivel}/${nombreBase}.png`;
+                const rutaJpg = `${this.carpetaNivel}/${nombreBase}.jpg`;
+                const respPng = respaldo ? `${this.carpetaNivel}/${respaldo}.png` : '';
+                const respJpg = respaldo ? `${this.carpetaNivel}/${respaldo}.jpg` : '';
+
+                visorEl.innerHTML = `
+                    <div class="relative w-full h-full flex items-center justify-center">
+                        <img
+                            src="${rutaPng}"
+                            alt="${nombreBase}"
+                            class="max-h-56 max-w-full object-contain rounded-xl shadow-md animate-pop"
+                            data-step="0"
+                            onerror="
+                                const s = parseInt(this.dataset.step, 10);
+                                if (s === 0) {
+                                    this.dataset.step = '1';
+                                    this.src = '${rutaJpg}';
+                                } else if (s === 1 && '${respPng}') {
+                                    this.dataset.step = '2';
+                                    this.src = '${respPng}';
+                                } else if (s === 2 && '${respJpg}') {
+                                    this.dataset.step = '3';
+                                    this.src = '${respJpg}';
+                                } else {
+                                    const wrap = document.createElement('div');
+                                    wrap.className = 'w-full max-w-md h-full flex items-center justify-center';
+                                    wrap.innerHTML = decodeURIComponent('${fallbackEncoded}');
+                                    this.parentElement.replaceWith(wrap);
+                                }
+                            "
+                        />
+                        ${overlayPts}
+                    </div>
+                `;
+            }
+
+            // --- EVALUACIÓN DE ALGORITMOS (IDÉNTICA A ppal.py) ---
+            iniciarEvaluacion() {
+                if (this.ejecutando) return;
+
+                if (this.nivelFinalizado || this.intentosUsados >= this.maxIntentos) {
+                    mostrarModal({
+                        titulo: "Sin oportunidades",
+                        mensaje: "Ya alcanzaste el límite de 3 ejecuciones o finalizaste el nivel.\nPresiona 'Jugar de nuevo' o 'Salir' para volver al menú.",
+                        icono: "🚫",
+                        tipo: "info"
+                    });
+                    return;
+                }
+
+                if (this.algoritmoUsuario.length === 0) {
+                    mostrarModal({
+                        titulo: "Algoritmo vacío",
+                        mensaje: "Agrega al menos una instrucción al algoritmo antes de ejecutar.",
+                        icono: "⚠️",
+                        tipo: "info"
+                    });
+                    return;
+                }
+
+                // 1ra ejecución: 0 pts de descuento | 2da: -5 pts | 3ra: -10 pts
+                this.intentosUsados += 1;
+                this.penalizacionAcumulada = Math.max(0, (this.intentosUsados - 1) * 5);
+                this.actualizarEstadisticas();
+
+                this.ejecutando = true;
+                const btnEjecutar = document.getElementById('btn-ejecutar');
+                if (btnEjecutar) {
+                    btnEjecutar.disabled = true;
+                    btnEjecutar.classList.remove('bg-green-600', 'hover:bg-green-500');
+                    btnEjecutar.classList.add('bg-slate-600', 'cursor-not-allowed', 'opacity-70');
+                }
+
+                this.pasosSimulacion = [];
+
+                const resultado = (this.nivelActual === 1)
+                    ? this.evaluarNivel1()
+                    : this.evaluarNivel2();
+
+                this.puntajeFinal = Math.max(0, Math.min(20, resultado.puntos - this.penalizacionAcumulada));
+                this.algoritmoCompletadoOk = resultado.ok;
+                this.indiceSim = 0;
+
+                this.reproducirPasoAPaso();
+            }
+
+            evaluarNivel1() {
+                let tieneVaso = false;
+                let limonCortado = false;
+                let tieneJugo = false;
+                let tieneAgua = false;
+                let tieneAzucar = false;
+                let mezclado = false;
+                let bebido = false;
+                let errorFatal = false;
+                let puntos = 0;
+
+                for (let idx = 0; idx < this.algoritmoUsuario.length; idx++) {
+                    const instruccion = this.algoritmoUsuario[idx];
+
+                    if (instruccion === "Tomar un vaso vacío y limpio") {
+                        if (!tieneVaso) {
+                            tieneVaso = true;
+                            puntos += 3;
+                            this.pasosSimulacion.push([idx, "vaso_vacio", "✅ Paso válido: Vaso vacío y limpio listo en la mesa (+3 pts)", null, true]);
+                        } else {
+                            this.pasosSimulacion.push([idx, "vaso_vacio", "⚠️ Ya tienes un vaso limpio en la mesa.", null, true]);
+                        }
+                    } else if (instruccion === "Cortar un limón por la mitad") {
+                        if (!limonCortado) {
+                            limonCortado = true;
+                            puntos += 2;
+                            this.pasosSimulacion.push([idx, "limon_cortado", "✅ Paso válido: Limón cortado por la mitad (+2 pts)", null, true]);
+                        } else {
+                            this.pasosSimulacion.push([idx, "limon_cortado", "⚠️ El limón ya estaba cortado.", null, true]);
+                        }
+                    } else if (instruccion === "Exprimir el jugo del limón dentro del vaso") {
+                        if (!tieneVaso) {
+                            this.pasosSimulacion.push([idx, "error_sin_vaso", "❌ ERROR: ¡Exprimiste el limón en la mesa! No hay vaso.", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else if (!limonCortado) {
+                            this.pasosSimulacion.push([idx, "error_mezcla", "❌ ERROR: No puedes exprimir un limón entero sin cortarlo.", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else {
+                            if (!tieneJugo) {
+                                tieneJugo = true;
+                                puntos += 3;
+                            }
+                            this.pasosSimulacion.push([idx, "jugo_en_vaso", "✅ Paso válido: Jugo de limón en el vaso (+3 pts)", null, true]);
+                        }
+                    } else if (instruccion === "Agregar agua al vaso") {
+                        if (!tieneVaso) {
+                            this.pasosSimulacion.push([idx, "error_sin_vaso", "❌ ERROR: ¡Derramaste el agua en la mesa! No hay vaso.", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else {
+                            if (!tieneAgua) {
+                                tieneAgua = true;
+                                puntos += 3;
+                            }
+                            this.pasosSimulacion.push([idx, "agua_anadida", "✅ Paso válido: Agua añadida al vaso (+3 pts)", null, true]);
+                        }
+                    } else if (instruccion === "Añadir azúcar al gusto") {
+                        if (!tieneVaso) {
+                            this.pasosSimulacion.push([idx, "error_sin_vaso", "❌ ERROR: Tiraste el azúcar sobre la mesa. No hay vaso.", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else {
+                            if (!tieneAzucar) {
+                                tieneAzucar = true;
+                                puntos += 3;
+                            }
+                            this.pasosSimulacion.push([idx, "azucar_anadida", "✅ Paso válido: Azúcar añadida al vaso (+3 pts)", null, true]);
+                        }
+                    } else if (instruccion === "Revolver la mezcla con una cuchara") {
+                        if (!tieneVaso) {
+                            this.pasosSimulacion.push([idx, "error_sin_vaso", "❌ ERROR: No hay vaso donde revolver.", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else if (!(tieneJugo && tieneAgua && tieneAzucar)) {
+                            this.pasosSimulacion.push([idx, "error_mezcla", "❌ ERROR: Faltan ingredientes (jugo, agua o azúcar) antes de revolver.", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else {
+                            if (!mezclado) {
+                                mezclado = true;
+                                puntos += 3;
+                            }
+                            this.pasosSimulacion.push([idx, "revolviendo", "✅ Paso válido: Mezclando ingredientes (+3 pts)", null, true]);
+                        }
+                    } else if (instruccion === "Beber la limonada") {
+                        if (!tieneVaso) {
+                            this.pasosSimulacion.push([idx, "error_sin_vaso", "❌ ERROR: No tienes ningún vaso para beber.", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else if (!mezclado) {
+                            this.pasosSimulacion.push([idx, "error_mezcla", "❌ ERROR: La limonada no está lista ni mezclada para beber.", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else if (idx !== this.algoritmoUsuario.length - 1) {
+                            this.pasosSimulacion.push([idx, "error_mezcla", "❌ ERROR: Bebiste la limonada antes de terminar el algoritmo.", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else {
+                            bebido = true;
+                            puntos += 3;
+                            this.pasosSimulacion.push([idx, "bebiendo", "✅ Paso válido: Bebiendo la limonada (+3 pts)", null, true]);
+                        }
+                    } else if (instruccion === "Agregar sal") {
+                        puntos = Math.max(0, puntos - 5);
+                        this.pasosSimulacion.push([idx, "error_sal", "❌ ERROR GRAVE: ¡Le pusiste sal a la limonada! (-5 pts)", null, false]);
+                        errorFatal = true;
+                        break;
+                    } else if (instruccion === "Lavar el vaso") {
+                        if (tieneJugo || tieneAgua || tieneAzucar) {
+                            puntos = Math.max(0, puntos - 4);
+                            this.pasosSimulacion.push([idx, "error_mezcla", "❌ ERROR: ¡Lavaste el vaso y botaste los ingredientes! (-4 pts)", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else {
+                            puntos = Math.max(0, puntos - 2);
+                            this.pasosSimulacion.push([idx, "vaso_vacio", "⚠️ Paso innecesario: El vaso ya estaba limpio (-2 pts)", null, false]);
+                        }
+                    }
+                }
+
+                return { puntos, ok: (!errorFatal && bebido) };
+            }
+
+            evaluarNivel2() {
+                let tienePlato = false;
+                let tienePan = false;
+                let frascoAbierto = false;
+                let tieneMantequilla = false;
+                let tieneJamon = false;
+                let tieneQueso = false;
+                let sandwichCerrado = false;
+                let tostado = false;
+                let comido = false;
+                let errorFatal = false;
+                let puntos = 0;
+
+                for (let idx = 0; idx < this.algoritmoUsuario.length; idx++) {
+                    const instruccion = this.algoritmoUsuario[idx];
+
+                    if (instruccion === "Tomar un plato limpio y colocarlo en la mesa") {
+                        if (!tienePlato) {
+                            tienePlato = true;
+                            puntos += 2;
+                            this.pasosSimulacion.push([idx, "plato_vacio", "✅ Paso válido: Plato limpio sobre la mesa (+2 pts)", null, true]);
+                        } else {
+                            this.pasosSimulacion.push([idx, "plato_vacio", "⚠️ Ya tienes un plato limpio en la mesa.", null, true]);
+                        }
+                    } else if (instruccion === "Tomar dos rebanadas de pan y ponerlas en el plato") {
+                        if (!tienePlato) {
+                            this.pasosSimulacion.push([idx, "error_sin_plato", "❌ ERROR: ¡Pusiste el pan directo sobre la mesa sin plato!", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else {
+                            if (!tienePan) {
+                                tienePan = true;
+                                puntos += 2;
+                            }
+                            this.pasosSimulacion.push([idx, "pan_en_plato", "✅ Paso válido: Rebanadas de pan listas en el plato (+2 pts)", null, true]);
+                        }
+                    } else if (instruccion === "Abrir el frasco de mantequilla") {
+                        if (!frascoAbierto) {
+                            frascoAbierto = true;
+                            puntos += 2;
+                            this.pasosSimulacion.push([idx, "frasco_abierto", "✅ Paso válido: Frasco de mantequilla destapado (+2 pts)", null, true]);
+                        } else {
+                            this.pasosSimulacion.push([idx, "frasco_abierto", "⚠️ El frasco de mantequilla ya estaba abierto.", null, true]);
+                        }
+                    } else if (instruccion === "Untar mantequilla en el pan con un cuchillo") {
+                        if (!tienePan) {
+                            this.pasosSimulacion.push([idx, "error_sin_plato", "❌ ERROR: No hay pan donde untar la mantequilla.", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else if (!frascoAbierto) {
+                            this.pasosSimulacion.push([idx, "error_frasco_cerrado", "❌ ERROR: ¡El frasco de mantequilla está cerrado! Ábrelo primero.", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else if (sandwichCerrado) {
+                            this.pasosSimulacion.push([idx, "sandwich_cerrado", "❌ ERROR: El sándwich ya está cerrado, no puedes untar adentro.", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else {
+                            if (!tieneMantequilla) {
+                                tieneMantequilla = true;
+                                puntos += 2;
+                            }
+                            this.pasosSimulacion.push([idx, "pan_con_mantequilla", "✅ Paso válido: Mantequilla untada en el pan (+2 pts)", null, true]);
+                        }
+                    } else if (instruccion === "Colocar una rebanada de jamón sobre el pan") {
+                        if (!tienePan) {
+                            this.pasosSimulacion.push([idx, "error_sin_plato", "❌ ERROR: No hay pan en el plato para poner el jamón.", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else if (sandwichCerrado) {
+                            this.pasosSimulacion.push([idx, "sandwich_cerrado", "❌ ERROR: El sándwich ya está cerrado.", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else {
+                            if (!tieneJamon) {
+                                tieneJamon = true;
+                                puntos += 2;
+                            }
+                            this.pasosSimulacion.push([idx, "sandwich_jamon", "✅ Paso válido: Rebanada de jamón colocada (+2 pts)", null, true]);
+                        }
+                    } else if (instruccion === "Colocar una rebanada de queso sobre el jamón") {
+                        if (!tienePan) {
+                            this.pasosSimulacion.push([idx, "error_sin_plato", "❌ ERROR: No hay pan en el plato para poner el queso.", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else if (!tieneJamon) {
+                            this.pasosSimulacion.push([idx, "sandwich_queso", "❌ ERROR: Debes colocar el jamón antes de poner el queso encima.", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else if (sandwichCerrado) {
+                            this.pasosSimulacion.push([idx, "sandwich_cerrado", "❌ ERROR: El sándwich ya está cerrado.", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else {
+                            if (!tieneQueso) {
+                                tieneQueso = true;
+                                puntos += 2;
+                            }
+                            this.pasosSimulacion.push([idx, "sandwich_queso", "✅ Paso válido: Rebanada de queso añadida (+2 pts)", null, true]);
+                        }
+                    } else if (instruccion === "Cerrar el sándwich con la otra rebanada de pan") {
+                        if (!tienePan) {
+                            this.pasosSimulacion.push([idx, "error_sin_plato", "❌ ERROR: No tienes rebanadas de pan en el plato.", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else if (!(tieneMantequilla && tieneJamon && tieneQueso)) {
+                            this.pasosSimulacion.push([idx, "pan_en_plato", "❌ ERROR: Faltan ingredientes (mantequilla, jamón o queso) antes de cerrar.", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else {
+                            if (!sandwichCerrado) {
+                                sandwichCerrado = true;
+                                puntos += 2;
+                            }
+                            this.pasosSimulacion.push([idx, "sandwich_cerrado", "✅ Paso válido: Sándwich cerrado y armado (+2 pts)", null, true]);
+                        }
+                    } else if (instruccion === "Tostar el sándwich en la sandwichera") {
+                        if (!sandwichCerrado) {
+                            this.pasosSimulacion.push([idx, "pan_en_plato", "❌ ERROR: Debes cerrar el sándwich con todos sus ingredientes antes de tostarlo.", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else {
+                            if (!tostado) {
+                                tostado = true;
+                                puntos += 3;
+                            }
+                            this.pasosSimulacion.push([idx, "tostando", "✅ Paso válido: Tostando el sándwich hasta quedar dorado (+3 pts)", null, true]);
+                        }
+                    } else if (instruccion === "Comer el sándwich tostado") {
+                        if (!sandwichCerrado) {
+                            this.pasosSimulacion.push([idx, "pan_en_plato", "❌ ERROR: El sándwich ni siquiera está armado.", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else if (!tostado) {
+                            this.pasosSimulacion.push([idx, "sandwich_cerrado", "❌ ERROR: ¡Te comiste el sándwich frío sin tostarlo!", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else if (idx !== this.algoritmoUsuario.length - 1) {
+                            this.pasosSimulacion.push([idx, "comiendo_sandwich", "❌ ERROR: Comiste el sándwich antes de terminar el algoritmo.", null, false]);
+                            errorFatal = true;
+                            break;
+                        } else {
+                            comido = true;
+                            puntos += 3;
+                            this.pasosSimulacion.push([idx, "comiendo_sandwich", "✅ Paso válido: Disfrutando el sándwich tostado (+3 pts)", null, true]);
+                        }
+                    } else if (instruccion === "Poner cáscara de plátano en el pan") {
+                        puntos = Math.max(0, puntos - 5);
+                        this.pasosSimulacion.push([idx, "trampa_platano", "❌ ERROR GRAVE: ¡Pusiste una cáscara de plátano en el sándwich! (-5 pts)", null, false]);
+                        errorFatal = true;
+                        break;
+                    } else if (instruccion === "Meter el plato de metal en el microondas") {
+                        puntos = Math.max(0, puntos - 5);
+                        this.pasosSimulacion.push([idx, "trampa_microondas", "❌ PELIGRO: ¡Metiste metal en el microondas y salieron chispas! (-5 pts)", null, false]);
+                        errorFatal = true;
+                        break;
+                    } else if (instruccion === "Guardar el pan en la nevera") {
+                        puntos = Math.max(0, puntos - 2);
+                        this.pasosSimulacion.push([idx, "trampa_nevera", "⚠️ Paso innecesario: Guardaste el pan en la nevera (-2 pts)", null, false]);
+                        errorFatal = true;
+                        break;
+                    }
+                }
+
+                return { puntos, ok: (!errorFatal && comido) };
+            }
+
+            reproducirPasoAPaso() {
+                if (this.indiceSim < this.pasosSimulacion.length) {
+                    const [idxLista, imgNombre, descripcion, respaldo, esValido] = this.pasosSimulacion[this.indiceSim];
+
+                    this.renderizarListaAlgoritmo(idxLista);
+                    this.mostrarImagen(imgNombre, descripcion, respaldo);
+
+                    if (esValido) {
+                        SoundFX.playValid();
+                    } else {
+                        SoundFX.playError();
+                    }
+
+                    this.indiceSim += 1;
+                    this.timerId = setTimeout(() => this.reproducirPasoAPaso(), 1200);
+                } else {
+                    this.timerId = null;
+                    this.ejecutando = false;
+                    this.actualizarEstadisticas(this.puntajeFinal);
+
+                    const topPuntaje = document.getElementById('top-puntaje');
+                    const btnEjecutar = document.getElementById('btn-ejecutar');
+
+                    const habilitarEjecutar = () => {
+                        if (btnEjecutar) {
+                            btnEjecutar.disabled = false;
+                            btnEjecutar.classList.remove('bg-slate-600', 'cursor-not-allowed', 'opacity-70');
+                            btnEjecutar.classList.add('bg-green-600', 'hover:bg-green-500');
+                        }
+                    };
+
+                    if (this.puntajeFinal >= 10 && this.puntajeFinal <= 20 && this.algoritmoCompletadoOk) {
+                        this.nivelFinalizado = true;
+                        SoundFX.playWin();
+                        if (topPuntaje) {
+                            topPuntaje.textContent = `Puntuación: ${this.puntajeFinal} / 20 pts`;
+                            topPuntaje.className = "text-green-400";
+                        }
+                        this.mostrarImagen(
+                            "completada",
+                            `🎉 ¡${this.tituloNivel.toUpperCase()} COMPLETADO! Puntos acumulados: ${this.puntajeFinal} pts`,
+                            null,
+                            this.puntajeFinal
+                        );
+                    } else if (this.puntajeFinal < 10 || this.intentosUsados >= this.maxIntentos) {
+                        SoundFX.playError();
+                        if (topPuntaje) {
+                            topPuntaje.textContent = `Puntuación: ${this.puntajeFinal} / 20 pts`;
+                            topPuntaje.className = "text-red-400";
+                        }
+
+                        let msg = "";
+                        if (this.intentosUsados >= this.maxIntentos) {
+                            this.nivelFinalizado = true;
+                            msg = `❌ NIVEL NO COMPLETADO (3/3 intentos usados). Puntos: ${this.puntajeFinal} pts`;
+                        } else {
+                            const restantes = this.maxIntentos - this.intentosUsados;
+                            msg = `⚠️ Puntuación menor a 10 pts (${this.puntajeFinal} pts). Te quedan ${restantes} oportunidad(es).`;
+                            habilitarEjecutar();
+                        }
+
+                        this.mostrarImagen(
+                            "no_completada",
+                            msg,
+                            null,
+                            this.puntajeFinal
+                        );
+                    } else {
+                        SoundFX.playError();
+                        const restantes = this.maxIntentos - this.intentosUsados;
+                        if (topPuntaje) {
+                            topPuntaje.textContent = `Puntuación: ${this.puntajeFinal} / 20 pts`;
+                            topPuntaje.className = "text-yellow-400";
+                        }
+                        this.mostrarImagen(
+                            "no_completada",
+                            `⚠️ Algoritmo incompleto (${this.puntajeFinal} pts). Te quedan ${restantes} oportunidad(es).`,
+                            null,
+                            this.puntajeFinal
+                        );
+                        habilitarEjecutar();
+                    }
+                }
+            }
+        }
+
+        // Inicializar aplicación al cargar la página
+        window.addEventListener('DOMContentLoaded', () => {
+            window.app = new AplicacionAlgoritmos();
+        });
+    </script>
+</body>
+</html>
